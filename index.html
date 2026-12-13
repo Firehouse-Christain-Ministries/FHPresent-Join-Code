@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<!-- Blocks every network request: this page can only work on your computer. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Firehouse Present Join Code Creator</title>
+<style>
+  :root { --bg:#fff7f2; --card:#fff; --text:#2b1a12; --muted:#7a5c4d; --line:#f0cdbd; --accent:#e14400; --accent2:#ff7134; --danger:#a83300; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#1c1410; --card:#2a1d17; --text:#fbeee7; --muted:#c9a898; --line:#4a3328; --accent:#ff7134; --accent2:#ffae8b; --danger:#ffae8b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  main { max-width:720px; margin:0 auto; padding:24px 16px 64px; }
+  h1 { margin:0 0 4px; font-size:1.6rem; background:linear-gradient(90deg,#a83300,#ff4d00,#ff7134); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  p.sub { margin:0 0 20px; color:var(--muted); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  label { display:block; font-weight:600; margin:12px 0 4px; }
+  label:first-child { margin-top:0; }
+  .hint { font-weight:400; color:var(--muted); font-size:.875rem; }
+  input, textarea { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:transparent; color:var(--text); font:inherit; }
+  input:focus, textarea:focus { outline:2px solid var(--accent); outline-offset:1px; }
+  textarea { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:.8rem; resize:vertical; }
+  .row { display:flex; gap:8px; }
+  .row input { flex:1; }
+  button { font:inherit; font-weight:600; padding:10px 16px; border-radius:8px; border:1px solid var(--line); background:transparent; color:var(--text); cursor:pointer; }
+  button.primary { background:linear-gradient(90deg,var(--accent),var(--accent2)); border:0; color:#fff; }
+  button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; }
+  .error { color:var(--danger); font-weight:600; margin-top:12px; min-height:1.5em; }
+  .warn { border-left:4px solid var(--accent); }
+  .result { margin-top:12px; }
+  .result h3 { margin:0 0 4px; font-size:1rem; }
+  .result .row { margin-top:6px; }
+  ul { margin:6px 0 0 20px; padding:0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Join Code Creator</h1>
+  <p class="sub">Makes the code a computer pastes into Firehouse Present to connect to your cloud resources.</p>
+
+  <div class="card warn">
+    <strong>Treat every code like a password.</strong>
+    <ul>
+      <li>The code contains your application key. Anyone who has it can read the bucket.</li>
+      <li>Send codes only through private messages, never in a public chat or repo.</li>
+      <li>This page works offline and sends nothing anywhere. Close the tab when you're done.</li>
+    </ul>
+  </div>
+
+  <form class="card" id="form" autocomplete="off">
+    <label for="endpoint">Endpoint</label>
+    <input id="endpoint" placeholder="https://s3.us-east-005.backblazeb2.com" spellcheck="false">
+
+    <label for="region">Region</label>
+    <input id="region" placeholder="us-east-005" spellcheck="false">
+
+    <label for="bucket">Bucket name</label>
+    <input id="bucket" placeholder="your-bucket-name" spellcheck="false">
+
+    <label for="keyId">Key ID</label>
+    <input id="keyId" spellcheck="false" autocomplete="off">
+
+    <label for="key">Application key <span class="hint">(use a Read Only key)</span></label>
+    <div class="row">
+      <input id="key" type="password" spellcheck="false" autocomplete="new-password">
+      <button type="button" id="toggle" aria-pressed="false">Show</button>
+    </div>
+
+    <label for="folders">Lock to specific folders <span class="hint">(optional. Leave blank to make ONE code for all computers; each computer then picks its own folder when it joins. Or list folders, one per line, exactly as named in the bucket, to make a locked code for each.)</span></label>
+    <textarea id="folders" rows="3" spellcheck="false" placeholder="Leave blank for one shared code"></textarea>
+
+    <div class="error" id="error" role="alert"></div>
+
+    <div class="actions">
+      <button type="submit" class="primary">Create codes</button>
+      <button type="button" id="clear">Clear everything</button>
+    </div>
+  </form>
+
+  <section id="results" aria-live="polite"></section>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id)
+
+  function toBase64Url(text) {
+    const bytes = new TextEncoder().encode(text)
+    let bin = ""
+    bytes.forEach((b) => (bin += String.fromCharCode(b)))
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
+  }
+
+  function makeCode(values, folder) {
+    // Same field names and version marker the app's parseJoinCode() expects.
+    const data = { endpoint: values.endpoint, region: values.region, bucket: values.bucket, keyId: values.keyId, key: values.key }
+    if (folder) data.folder = folder // left out = the app asks which folder this computer is
+    return "FHP1." + toBase64Url(JSON.stringify(data))
+  }
+
+  $("toggle").addEventListener("click", () => {
+    const show = $("key").type === "password"
+    $("key").type = show ? "text" : "password"
+    $("toggle").textContent = show ? "Hide" : "Show"
+    $("toggle").setAttribute("aria-pressed", String(show))
+  })
+
+  $("form").addEventListener("submit", (e) => {
+    e.preventDefault()
+    $("error").textContent = ""
+    $("results").innerHTML = ""
+
+    const values = {}
+    for (const id of ["endpoint", "region", "bucket", "keyId", "key"]) values[id] = $(id).value.trim()
+
+    const labels = { endpoint: "Endpoint", region: "Region", bucket: "Bucket name", keyId: "Key ID", key: "Application key" }
+    const missing = Object.keys(labels).filter((k) => !values[k])
+    if (missing.length) return fail("Please fill in: " + missing.map((k) => labels[k]).join(", "))
+    if (!/^https:\/\//.test(values.endpoint)) return fail("The endpoint must start with https://")
+
+    const folders = [...new Set($("folders").value.split("\n").map((f) => f.trim().replace(/\/+$/, "")).filter(Boolean))]
+    const targets = folders.length ? folders : [""]
+
+    for (const folder of targets) {
+      const code = makeCode(values, folder)
+      const box = document.createElement("div")
+      box.className = "card result"
+      const h = document.createElement("h3")
+      h.textContent = folder || "All computers (each one picks its folder when joining)"
+      const ta = document.createElement("textarea")
+      ta.readOnly = true
+      ta.rows = 4
+      ta.value = code
+      ta.setAttribute("aria-label", "Join code for " + (folder || "all computers"))
+      const row = document.createElement("div")
+      row.className = "row"
+      const copy = document.createElement("button")
+      copy.type = "button"
+      copy.textContent = "Copy code"
+      copy.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(code) } catch { ta.select(); document.execCommand("copy") }
+        copy.textContent = "Copied!"
+        setTimeout(() => (copy.textContent = "Copy code"), 1500)
+      })
+      row.append(copy)
+      box.append(h, ta, row)
+      $("results").append(box)
+    }
+  })
+
+  $("clear").addEventListener("click", () => {
+    $("keyId").value = ""
+    $("key").value = ""
+    $("results").innerHTML = ""
+    $("error").textContent = ""
+  })
+
+  function fail(msg) { $("error").textContent = msg }
+</script>
+</body>
+</html>
